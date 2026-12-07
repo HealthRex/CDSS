@@ -31,6 +31,7 @@ sys.path.insert(0, _this_dir)
 
 from feature_engineering import FeatureEngineer
 from model_inference import AntibioticModelInference
+from phi_logging import patient_ref
 
 logging.basicConfig(
     level=logging.INFO,
@@ -143,18 +144,22 @@ class FHIRClient:
         Returns:
             Tuple of (patient_data dict, patient_fhir_id)
         """
-        logger.info(f"Fetching patient: {patient_id}")
+        # Patient identifiers and DOB are PHI: INFO gets a per-process ref,
+        # the raw values only go to DEBUG (see phi_logging.py, issue #485).
+        logger.info(f"Fetching patient: {patient_ref(patient_id)}")
+        logger.debug(f"Fetching patient: {patient_id}")
         
         if patient_id.isdigit():
             # Search by MRN
-            logger.info(f"Searching by MRN: {patient_id}")
+            logger.info(f"Searching by MRN: {patient_ref(patient_id)}")
             data = self._make_request("api/FHIR/R4/Patient", {"identifier": patient_id})
             entries = data.get('entry', [])
             if not entries:
-                raise Exception(f"No patient found with MRN: {patient_id}")
+                raise Exception(f"No patient found with MRN: {patient_ref(patient_id)}")
             patient_fhir_id = entries[0].get('resource', {}).get('id')
             resource = entries[0].get('resource', {})
-            logger.info(f"Found FHIR ID: {patient_fhir_id}")
+            logger.info(f"Found FHIR ID: {patient_ref(patient_fhir_id)}")
+            logger.debug(f"Found FHIR ID: {patient_fhir_id}")
         else:
             # Direct FHIR ID lookup
             patient_fhir_id = patient_id
@@ -168,7 +173,8 @@ class FHIRClient:
             'DOB': resource.get('birthDate'),
         }
         
-        logger.info(f"Patient data: gender={gender}, DOB={patient_data['DOB']}")
+        logger.info(f"Patient data: gender={gender}")
+        logger.debug(f"Patient data: gender={gender}, DOB={patient_data['DOB']}")
         return patient_data, patient_fhir_id
     
     def get_procedures(self, patient_fhir_id: str, days_back: int = 180) -> list:
@@ -195,14 +201,19 @@ def log_inference_results(patient_id: str, result: dict) -> None:
     print("\n" + "=" * 60)
     print("ANTIBIOTIC SUSCEPTIBILITY INFERENCE")
     print("=" * 60)
-    print(f"\nPatient ID: {patient_id}")
+    print(f"\nPatient: {patient_ref(patient_id)}")
     print("-" * 60)
     
     # Patient info
     print("\n✓ PATIENT INFO")
     print("-" * 40)
     for k, v in result['patient_data'].items():
+        if k == 'fhir_id':
+            v = patient_ref(v)
+        elif k == 'dob':
+            v = '<redacted, see DEBUG log>'
         print(f"  {k}: {v}")
+    logger.debug(f"Patient ID: {patient_id}, patient data: {result['patient_data']}")
     
     # Features
     print("\n✓ FEATURES GENERATED")
@@ -361,7 +372,7 @@ def predict(request: PredictRequest):
         Susceptibility scores for each antibiotic (0.0 to 1.0)
     """
     try:
-        logger.info(f"Predict request for patient: {request.patient_id}")
+        logger.info(f"Predict request for patient: {patient_ref(request.patient_id)}")
         result = run_inference(
             patient_id=request.patient_id,
             vitals_lookback_hours=request.vitals_lookback_hours,
@@ -401,7 +412,7 @@ def predict_with_details(request: PredictRequest):
         Scores, feature vector, patient metadata, and parameters used
     """
     try:
-        logger.info(f"Predict (details) request for patient: {request.patient_id}")
+        logger.info(f"Predict (details) request for patient: {patient_ref(request.patient_id)}")
         result = run_inference(
             patient_id=request.patient_id,
             vitals_lookback_hours=request.vitals_lookback_hours,
