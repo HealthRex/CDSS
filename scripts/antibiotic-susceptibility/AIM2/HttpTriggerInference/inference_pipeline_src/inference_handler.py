@@ -25,6 +25,7 @@ from requests.auth import HTTPBasicAuth
 
 from .feature_engineering import FeatureEngineer
 from .model_inference import AntibioticModelInference
+from .phi_logging import patient_ref
 
 logger = logging.getLogger(__name__)
 
@@ -229,7 +230,8 @@ def get_susceptibility_scores(
         Dict mapping antibiotic name to susceptibility score (0.0 to 1.0)
         e.g., {'ciprofloxacin': 0.85, 'ceftriaxone': 0.72, ...}
     """
-    logger.info(f"Starting susceptibility inference for patient: {patient_fhir_id}")
+    logger.info(f"Starting susceptibility inference for patient: {patient_ref(patient_fhir_id)}")
+    logger.debug(f"Starting susceptibility inference for patient: {patient_fhir_id}")
     
     # Initialize FHIR client
     fhir_client = FHIRClient(
@@ -241,7 +243,8 @@ def get_susceptibility_scores(
     # Step 1: Fetch patient demographics
     logger.info("Fetching patient data...")
     patient_data = fhir_client.get_patient(patient_fhir_id)
-    logger.info(f"Patient data retrieved: DOB={patient_data.get('DOB')}, gender={patient_data.get('gender')}")
+    logger.info(f"Patient data retrieved: gender={patient_data.get('gender')}")
+    logger.debug(f"Patient data retrieved: DOB={patient_data.get('DOB')}, gender={patient_data.get('gender')}")
     
     # NOTE: Encounter fetching skipped - pipeline assumes inpatient (hosp_ward_IP=1)
     # Hospital ward features are hardcoded in feature_engineering.py
@@ -290,7 +293,8 @@ def get_susceptibility_scores_with_details(
     Returns:
         Dict with 'scores', 'features', and 'patient_data' keys
     """
-    logger.info(f"Starting susceptibility inference for patient: {patient_fhir_id}")
+    logger.info(f"Starting susceptibility inference for patient: {patient_ref(patient_fhir_id)}")
+    logger.debug(f"Starting susceptibility inference for patient: {patient_fhir_id}")
     
     # Initialize FHIR client
     fhir_client = FHIRClient(
